@@ -1,8 +1,0 @@
-{
-  "appId": "com.novavisuals.mobile",
-  "appName": "NovaVisuals Launcher for Android",
-  "webDir": "www",
-  "backgroundColor": "#0B0B0F",
-  "server": { "androidScheme": "https" },
-  "android": { "allowMixedContent": true }
-}
