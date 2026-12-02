@@ -1,1 +1,44 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+- uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+- uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+- name: Install dependencies
+        working-directory: nova-visuals-android/android-app
+        run: npm install
+
+- name: Apply Android patch
+        working-directory: nova-visuals-android/android-app
+        run: python3 patch-android.py
+
+- name: Sync Capacitor
+        working-directory: nova-visuals-android/android-app
+        run: npx cap sync android
+
+- name: Build APK
+        working-directory: nova-visuals-android/android-app/native/android
+        run: ./gradlew assembleDebug
+
+- name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-apk
+          path: nova-visuals-android/android-app/native/android/app/build/outputs/apk/**/*.apk
 
