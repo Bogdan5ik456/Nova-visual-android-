@@ -1,6 +1,5 @@
 name: Android APK
 
-# Збирає APK «NovaVisuals Launcher for Android». Запуск: автоматично після push у main або вручну (Actions → Android APK → Run workflow).
 on:
   push:
     branches: [main]
@@ -74,11 +73,6 @@ jobs:
         with:
           name: NovaVisuals-Launcher-for-Android-1.0
           path: NovaVisuals-Launcher-for-Android-1.0.apk
-
-      - name: Помилки збірки (видно у Summary)
-        if: failure()
-        run: |
-          echo "Збірка впала. Відкрий червоний крок вище й скопіюй рядки з error або What went wrong" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Реліз з APK
         uses: softprops/action-gh-release@v2
