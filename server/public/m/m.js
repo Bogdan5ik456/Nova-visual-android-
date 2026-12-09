@@ -9,9 +9,17 @@
   let toastT = null;
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 
+  window.addEventListener('error', e => { try { toast('Помилка: ' + (e.message || 'невідома')); } catch {} });
+  window.addEventListener('unhandledrejection', e => { try { toast('Помилка: ' + ((e.reason && e.reason.message) || e.reason || 'невідома')); } catch {} });
+  const safe = fn => { try { return fn(); } catch (e) { try { toast('Помилка: ' + e.message); } catch {} } };
+
   // ---------- Android-застосунок: рідний міст (запуск гри, файли) ----------
   const NP = (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? window.Capacitor.registerPlugin('NovaPlatform') : null;
   if (NP) document.body.classList.add('native');
+  function openExternal(url) {
+    try { if (NP) NP.openUrl({ url }).catch(e => toast(e.message || 'Не вдалося відкрити посилання')); else window.open(url, '_blank', 'noopener'); }
+    catch (e) { toast('Не вдалося відкрити посилання'); }
+  }
   const GAME_DEF = '/storage/emulated/0/NovaVisuals/game';
   const gameDir = () => (store.get('gameDir', GAME_DEF) || GAME_DEF).replace(/\/+$/, '');
   const APP_PKGS = {
@@ -29,7 +37,7 @@
     window.scrollTo(0, 0);
     try { history.replaceState(null, '', '#' + p); } catch {}
   }
-  $$('nav button').forEach(b => b.addEventListener('click', () => go(b.dataset.p)));
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('nav button'); if (b && b.dataset.p) go(b.dataset.p); });
   $$('.ver').forEach(b => b.addEventListener('click', () => { if (b.classList.contains('off')) toast('1.21.11 на телефоні поки недоступна'); }));
 
   // ---------- бібліотека модів (Modrinth, як у ПК-лаунчері) ----------
@@ -111,6 +119,31 @@
   $('#qgo').addEventListener('click', () => searchMods(true));
   $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') searchMods(true); });
   $('#mmore').addEventListener('click', () => searchMods(false));
+  $('#open-rel').addEventListener('click', () => openExternal('https://github.com/Bogdan5ik456/NovaVisuals/releases'));
+  $('#open-optifine').addEventListener('click', () => openExternal('https://optifine.net/downloads'));
+  const OPT = [['sodium', 'Sodium'], ['iris', 'Iris Shaders'], ['indium', 'Indium'], ['lithium', 'Lithium'], ['ferrite-core', 'FerriteCore'], ['starlight', 'Starlight'], ['entityculling', 'Entity Culling']];
+  $('#dl-opt').addEventListener('click', async () => {
+    const m = $('#opt-msg'), btn = $('#dl-opt'); btn.disabled = true; m.className = 'err ok';
+    const files = [], seen = new Set(), skipped = [];
+    for (const [slug, title] of OPT) {
+      m.textContent = 'Шукаю ' + title + '…';
+      try {
+        const v = await latest('mods', slug);
+        if (!v) { skipped.push(title); continue; }
+        const f = fileOf(v); if (!seen.has(f.filename)) { seen.add(f.filename); files.push(f); }
+        for (const d of v.dependencies || []) {
+          if (d.dependency_type !== 'required' || !d.project_id) continue;
+          const dv = await latest('mods', d.project_id).catch(() => null);
+          if (dv) { const df = fileOf(dv); if (!seen.has(df.filename)) { seen.add(df.filename); files.push(df); } }
+        }
+      } catch { skipped.push(title); }
+    }
+    if (!files.length) { m.className = 'err'; m.textContent = 'Не вдалося знайти файли. Перевір інтернет.'; btn.disabled = false; return; }
+    m.textContent = 'Завантажую файлів: ' + files.length + '…';
+    await dl(files, 'mods');
+    m.textContent = 'Готово: файлів ' + files.length + (skipped.length ? '. Не знайдено для 1.18.2: ' + skipped.join(', ') : '') + (NP ? '. Вони вже в папці mods.' : '. Поклади їх у папку mods.');
+    btn.disabled = false;
+  });
   $('#dl-fabric').addEventListener('click', async () => {
     try { const v = await latest('mods', FABRIC_API); if (!v) throw new Error('Fabric API для 1.18.2 не знайдено'); await dl([fileOf(v)], 'mods'); toast(NP ? 'Fabric API встановлено' : 'Fabric API скачано'); } catch (e) { toast(e.message); }
   });
@@ -174,7 +207,46 @@
     const max = t => (t === 0 ? WINGS : t === 1 ? HATS : WPNS).length + cos.customCos.filter(c => c.type === t).length;
     if (cos.cosWings > max(0)) cos.cosWings = 0; if (cos.cosHat > max(1)) cos.cosHat = 0; if (cos.cosWeapon > max(2)) cos.cosWeapon = 0;
   }
+  const SWORDS = [['crystal', 'Кришталевий меч'], ['candy', 'Цукровий меч'], ['fir', 'Гілка ялинки'], ['gift', 'Подарунковий меч'], ['icebow', 'Льодяний лук'], ['cane', 'Різдвяна паличка'], ['snow', 'Сніговий меч'], ['star', 'Зоряний меч']];
+  function renderSwords() {
+    const g = $('#sword-grid'); g.textContent = '';
+    const cur = store.get('sword', '');
+    [['', 'Без пака']].concat(SWORDS).forEach(([id, name]) => {
+      const c = el('button', 'card' + (cur === id ? ' sel' : ''));
+      if (id) { const im = el('img'); im.src = 'img/swords/' + id + '.png'; im.alt = ''; c.appendChild(im); } else c.appendChild(el('div', 'noimg', '∅'));
+      c.appendChild(document.createTextNode(name));
+      c.addEventListener('click', () => applySword(id));
+      g.appendChild(c);
+    });
+  }
+  async function applySword(id) {
+    const m = $('#sword-msg'); m.className = 'err ok'; m.textContent = '';
+    try {
+      if (NP) {
+        for (const [sid] of SWORDS) await NP.deleteFile({ path: gameDir() + '/resourcepacks/NovaVisuals-' + sid + '.zip' }).catch(() => {});
+        if (id) await NP.installAsset({ asset: 'packs/NovaVisuals-' + id + '.zip', path: gameDir() + '/resourcepacks/NovaVisuals-' + id + '.zip' });
+        m.textContent = id ? 'Пак встановлено в resourcepacks. У грі: Налаштування → Ресурс-паки → увімкни NovaVisuals-' + id : 'Паки мечів прибрано';
+      } else if (id) {
+        const a = document.createElement('a'); a.href = 'packs/NovaVisuals-' + id + '.zip'; a.download = 'NovaVisuals-' + id + '.zip'; document.body.appendChild(a); a.click(); a.remove();
+        m.textContent = 'Пак скачано: поклади його в папку resourcepacks гри.';
+      }
+      store.set('sword', id); renderSwords();
+    } catch (e) { m.className = 'err'; m.textContent = 'Не вийшло: ' + (e.message || e) + '. Дай доступ до файлів у Профілі.'; }
+  }
+  const WINTER = [["pets", "fox", "Полярний лис"], ["pets", "penguin", "Пінгвіниха"], ["hats", "snowman", "Сніговик"], ["emotes", "snowball", "Кинути сніжок"], ["pets", "elf", "Різдвяний ельф"], ["hats", "santa", "Новорічна шапка"], ["hats", "tree", "Ялинка"], ["particles", "snow", "Сніжинки"], ["capes", "sweater", "Різдвяний светр"], ["emotes", "dance", "Святковий танець"], ["wings", "lights", "Різдвяні вогні"], ["wings", "aurora", "Північне сяйво"], ["capes", "snowflake", "Сніжинка"], ["hats", "antlers", "Оленячі роги"], ["particles", "gifts", "Подарункові частинки"], ["capes", "candy", "Цукрова паличка"], ["capes", "gift", "Подарунок"], ["particles", "stardust", "Зоряний пил"], ["mounts", "sleigh", "Сани з подарунками"], ["mounts", "reindeer", "Олень"], ["particles", "icehearts", "Серця з льоду"], ["trails", "lights", "Різдвяні вогні"], ["wings", "dragon", "Зимовий дракон"], ["emotes", "snowman", "Будувати сніговика"], ["trails", "snow", "Слід снігу"], ["trails", "gifts", "Подарунковий слід"], ["mounts", "polarbear", "Полярний ведмідь"], ["particles", "sparks", "Іскри"], ["wings", "gift", "Подарункові крила"], ["particles", "lights", "Різдвяні вогні"], ["trails", "star", "Зоряний слід"], ["wings", "snowflake", "Крила сніжинки"], ["pets", "snowman", "Сніговик"], ["capes", "night", "Новорічна ніч"], ["mounts", "penguin", "Пінгвін"], ["extras", "scarf", "Шарф"], ["extras", "snowflake", "Сніжинка"], ["wings", "christmas", "Різдвяні крила"], ["extras", "sleigh", "Сани"], ["mounts", "sled", "Сани Санти"], ["extras", "giftbox", "Подарункова коробка"], ["extras", "snowglobe", "Сніжна куля"], ["extras", "stocking", "Шкарпетка"], ["extras", "snowman_pet", "Сніговик-пет"], ["hats", "santa2", "Шапка Санти"], ["extras", "wreath", "Вінок"]];
+  const WCATS = { wings: 'Крила', hats: 'Головні убори', capes: 'Плащі', particles: 'Частинки', emotes: 'Емоції', mounts: 'Маунти', pets: 'Пети', trails: 'Трейли', extras: 'Додатково' };
+  function renderWinter() {
+    const box = $('#winter-grid'); box.textContent = '';
+    Object.keys(WCATS).forEach(cat => {
+      const items = WINTER.filter(x => x[0] === cat); if (!items.length) return;
+      const g = el('div', 'wgroup'); g.appendChild(el('h3', '', WCATS[cat]));
+      const row = el('div', 'wrow');
+      items.forEach(([c, i, n]) => { const t = el('div', 'wtile'); const im = el('img'); im.src = 'img/winter/' + c + '_' + i + '.png'; im.alt = ''; im.loading = 'lazy'; t.append(im, document.createTextNode(n)); row.appendChild(t); });
+      g.appendChild(row); box.appendChild(g);
+    });
+  }
   function initCos() {
+    renderSwords(); renderWinter();
     wireSw('#c-on', 'cosOn'); wireSw('#c-glow', 'cosGlow'); wireSw('#c-flap', 'cosFlap');
     [['r', 'cosR'], ['g', 'cosG'], ['b', 'cosB']].forEach(([id, k]) => {
       const inp = $('#c-' + id), out = $('#v-' + id); inp.value = Math.round(cos[k] * 100); out.textContent = inp.value + '%';
@@ -296,11 +368,19 @@
     $('#p-nick').value = n; $('#p-nick-v').textContent = n || 'Гравець'; $('#p-acc').textContent = u ? 'Акаунт на сайті: ' + u : 'Не увійшов на сайт';
     const h = $('#p-head'); if (n) h.src = 'https://minotar.net/helm/' + encodeURIComponent(n) + '/64'; else h.removeAttribute('src');
     $('#p-site').value = store.get('site', '') || (location.pathname.includes('/m/') ? location.origin : '');
+    $('#f-site').value = $('#p-site').value;
+    $('#who').textContent = u || n || '';
   }
   $('#p-save').addEventListener('click', () => {
     const n = $('#p-nick').value.trim();
-    if (n && !/^[A-Za-z0-9_]{3,16}$/.test(n)) { toast('Нік: 3-16 символів, латиниця, цифри, _'); return; }
-    store.set('nick', n); refreshWho(); toast('Збережено');
+    if (!n) { toast('Впиши нік, щоб зайти'); return; }
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) { toast('Нік: 3-16 символів, латиниця, цифри, _'); return; }
+    store.set('nick', n); refreshWho(); toast('Ти зайшов як ' + n);
+  });
+  $('#f-sitesave').addEventListener('click', () => {
+    const v = $('#f-site').value.trim().replace(/\/+$/, '');
+    if (v && !/^https?:\/\/[^\s/]+(:\d+)?$/i.test(v)) { toast('Адреса має вигляд https://novavisuals.example'); return; }
+    store.set('site', v); refreshWho(); toast(v ? 'Адресу сайту збережено' : 'Адресу очищено');
   });
   $('#p-sitesave').addEventListener('click', () => {
     const v = $('#p-site').value.trim().replace(/\/+$/, '');
@@ -355,7 +435,7 @@
     refreshNative();
   }
 
-  initCos(); refreshWho();
+  safe(initCos); safe(refreshWho);
   const h = (location.hash || '').slice(1); if (['home', 'mods', 'cos', 'friends', 'profile'].includes(h)) go(h);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

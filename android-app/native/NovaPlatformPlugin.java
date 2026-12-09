@@ -170,6 +170,34 @@ public class NovaPlatformPlugin extends Plugin {
         }).start();
     }
 
+    /** Відкриває посилання в браузері телефону (лише http/https). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        try {
+            String url = call.getString("url");
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) { call.reject("Невірне посилання"); return; }
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Не вдалося відкрити посилання: " + e.getMessage());
+        }
+    }
+
+    /** Видаляє файл у спільному сховищі (наприклад, пак меча). */
+    @PluginMethod
+    public void deleteFile(PluginCall call) {
+        try {
+            File f = safe(call.getString("path"));
+            JSObject r = new JSObject();
+            r.put("deleted", !f.exists() || f.delete());
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
     @PluginMethod
     public void readText(PluginCall call) {
         try {

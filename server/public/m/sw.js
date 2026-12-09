@@ -1,5 +1,5 @@
 // Кеш оболонки застосунку, щоб він відкривався без мережі (моди й друзі потребують інтернету)
-const V = 'nv-m-4';
+const V = 'nv-m-5';
 const SHELL = ['./', 'index.html', 'm.css', 'm.js', 'manifest.webmanifest', 'img/nv.png', 'img/ui/logo.png', 'img/ui/card.png', 'img/ui/play.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
